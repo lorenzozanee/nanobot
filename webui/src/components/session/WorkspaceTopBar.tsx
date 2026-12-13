@@ -113,6 +113,23 @@ function dragWindowFromBackground(event: MouseEvent<HTMLElement>) {
   drag.postMessage(null);
 }
 
+function LanguageMenuOptions({ activeCode, inset, onSelect }: {
+  activeCode: string;
+  inset?: boolean;
+  onSelect: (code: SupportedLocale) => void;
+}) {
+  return <>{supportedLocales.map((option) => {
+    const selected = option.code === activeCode;
+    return (
+      <DropdownMenuItem key={option.code} inset={inset} onSelect={() => onSelect(option.code)}
+        className={cn(selected && "font-medium text-foreground")}>
+        <span className="min-w-0 flex-1 truncate">{option.nativeLabel}</span>
+        {selected ? <Check className="h-3.5 w-3.5 shrink-0" aria-hidden /> : null}
+      </DropdownMenuItem>
+    );
+  })}</>;
+}
+
 export interface WorkspaceTopBarProps {
   view: ShellView;
   activeSettingsSection?: SettingsSectionKey;
@@ -203,6 +220,7 @@ export function WorkspaceTopBar({
   const [rootMenuOpen, setRootMenuOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [globalMenuOpen, setGlobalMenuOpen] = useState(false);
+  const [languageExpanded, setLanguageExpanded] = useState(false);
   const [hostSheetOpen, setHostSheetOpen] = useState(false);
   const [hasPromptNavigator, setHasPromptNavigator] = useState(false);
   const [hasSessionInfo, setHasSessionInfo] = useState(false);
@@ -895,6 +913,7 @@ export function WorkspaceTopBar({
               onSettingsIntent?.();
             }
             setGlobalMenuOpen(next);
+            if (!next) setLanguageExpanded(false);
           }}>
             <HoverHint content={t("common.more")} side="bottom" enabled={!globalMenuOpen}>
               <DropdownMenuTrigger asChild>
@@ -1063,33 +1082,49 @@ export function WorkspaceTopBar({
                 <span className="min-w-0 flex-1 truncate">{themeToggleLabel}</span>
               </DropdownMenuItem>
 
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger className="gap-2">
-                  <Globe2 className="h-3.5 w-3.5 shrink-0" />
-                  <span className="min-w-0 flex-1 truncate">{t("settings.rows.language")}</span>
-                  <span className="shrink-0 text-[11px] text-muted-foreground/80">
-                    {activeLocaleOption?.nativeLabel}
-                  </span>
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="zen-no-scrollbar max-h-[min(var(--radix-dropdown-menu-content-available-height),20rem)] w-44">
-                  {supportedLocales.map((option) => {
-                    const selected = option.code === activeLocaleCode;
-                    return (
-                      <DropdownMenuItem
-                        key={option.code}
-                        onSelect={() => {
-                          if (selected) persistLocale(option.code);
-                          else void setAppLanguage(option.code as SupportedLocale);
-                        }}
-                        className={cn(selected && "font-medium text-foreground")}
-                      >
-                        <span className="min-w-0 flex-1 truncate">{option.nativeLabel}</span>
-                        {selected ? <Check className="h-3.5 w-3.5 shrink-0" aria-hidden /> : null}
-                      </DropdownMenuItem>
-                    );
-                  })}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
+              {mobile ? (
+                <>
+                  <DropdownMenuItem
+                    aria-expanded={languageExpanded}
+                    onSelect={(event) => {
+                      event.preventDefault();
+                      setLanguageExpanded((expanded) => !expanded);
+                    }}
+                    className="gap-2"
+                  >
+                    <Globe2 className="h-3.5 w-3.5 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate">{t("settings.rows.language")}</span>
+                    <span className="shrink-0 text-[11px] text-muted-foreground/80">
+                      {activeLocaleOption?.nativeLabel}
+                    </span>
+                    <ChevronRight className={cn("h-3.5 w-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none", languageExpanded && "rotate-90")} aria-hidden />
+                  </DropdownMenuItem>
+                  {languageExpanded ? (
+                    <LanguageMenuOptions activeCode={activeLocaleCode} inset
+                      onSelect={(code) => {
+                        if (code === activeLocaleCode) persistLocale(code);
+                        else void setAppLanguage(code);
+                      }} />
+                  ) : null}
+                </>
+              ) : (
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger className="gap-2">
+                    <Globe2 className="h-3.5 w-3.5 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate">{t("settings.rows.language")}</span>
+                    <span className="shrink-0 text-[11px] text-muted-foreground/80">
+                      {activeLocaleOption?.nativeLabel}
+                    </span>
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="zen-no-scrollbar max-h-[min(var(--radix-dropdown-menu-content-available-height),20rem)] w-44">
+                    <LanguageMenuOptions activeCode={activeLocaleCode}
+                      onSelect={(code) => {
+                        if (code === activeLocaleCode) persistLocale(code);
+                        else void setAppLanguage(code);
+                      }} />
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
           <HostSwitcherSheet open={hostSheetOpen} onOpenChange={setHostSheetOpen} />

@@ -38,7 +38,10 @@ const sessions: ChatSummary[] = ["Theme chat", "Another chat"].map((title, index
   key: `websocket:theme-${index}`, channel: "websocket", chatId: `theme-${index}`,
   title, preview: "", createdAt: null, updatedAt: null,
 }));
-const chatTopBar = workspaceTopBarProps(sessions);
+const chatTopBar = {
+  ...workspaceTopBarProps(sessions),
+  ...(new URLSearchParams(location.search).has("mobile") ? { mobile: true } : {}),
+};
 const messages: UIMessage[] = [
   { id: "user", role: "user", content: formatQuotedUserMessage("Keep the surface layers in sync.", "Quoted context has its own translucent fill."), createdAt: 1 },
   { id: "answer", role: "assistant", content: "An existing conversation with a portaled composer.", createdAt: 2 },
