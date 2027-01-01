@@ -606,6 +606,48 @@ def test_allow_patterns_is_whitelist_only():
     assert "allowlist" in result.lower()
 
 
+@pytest.mark.parametrize(
+    "command, deny_pattern, expected_blocked",
+    [
+        pytest.param("echo DROP TABLE", r"\bDROP\s+TABLE\b", True, id="deny_uppercase_pattern_blocks"),
+        pytest.param("echo drop table", r"\bdrop\s+table\b", True, id="deny_lowercase_pattern_blocks"),
+        pytest.param(
+            "echo DROP TABLE", r"\bdrop\s+table\b", True, id="deny_lowercase_pattern_blocks_uppercase_command"
+        ),
+        pytest.param("echo SELECT 1", r"\bDROP\s+TABLE\b", False, id="deny_uppercase_pattern_allows_others"),
+    ],
+)
+def test_deny_patterns_match_case_insensitively(command, deny_pattern, expected_blocked):
+    tool = ExecTool(deny_patterns=[deny_pattern])
+    result = tool._guard_patterns(command, restricted=False)
+    assert (result is not None) is expected_blocked
+
+
+def test_restricted_deny_patterns_match_uppercase_user_pattern():
+    tool = ExecTool(deny_patterns=[r"\bDROP\s+TABLE\b"], restrict_to_workspace=True)
+    result = tool._guard_command("echo DROP TABLE", "/tmp")
+    assert result is not None
+    assert "deny pattern filter" in result.lower()
+
+
+@pytest.mark.parametrize(
+    "command, allow_pattern, expected_allowed",
+    [
+        pytest.param("echo HELLO", r"echo\s+HELLO", True, id="allow_uppercase_pattern_matches"),
+        pytest.param("echo hello", r"echo\s+HELLO", True, id="allow_uppercase_pattern_matches_lowercase"),
+        pytest.param("echo hello", r"echo\s+hello", True, id="allow_lowercase_pattern_still_matches"),
+        pytest.param("ls /tmp", r"echo\s+HELLO", False, id="allow_uppercase_pattern_rejects_others"),
+        pytest.param("echo HELLO", r"ECHO\s+[A-Z]+", True, id="allow_pattern_preserves_uppercase_char_class"),
+        pytest.param("echo HELLO", r"ECHO\s+\S+", True, id="allow_pattern_preserves_uppercase_s_escape"),
+        pytest.param("echo 123", r"ECHO\s+\D+", False, id="allow_pattern_preserves_uppercase_d_escape"),
+    ],
+)
+def test_allow_patterns_match_case_insensitively(command, allow_pattern, expected_allowed):
+    tool = ExecTool(allow_patterns=[allow_pattern])
+    result = tool._guard_patterns(command, restricted=False)
+    assert (result is None) is expected_allowed
+
+
 def test_split_shell_segments_keep_line_continuation_intact():
     assert ExecTool._split_shell_segments("echo allowlisted \\\nextra") == [
         "echo allowlisted \\\nextra"
