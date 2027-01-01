@@ -1,5 +1,6 @@
 import asyncio
 import shlex
+import socket
 import subprocess
 import sys
 import time
@@ -894,3 +895,29 @@ async def test_decimal_multiple_of_and_unicode_string_patterns():
             assert session.call_tool.await_count == int(valid)
             if not valid:
                 assert ("Invalid tool schema" if expression == "[" else "name:") in result
+
+
+@pytest.mark.parametrize(
+    ("command", "proxies", "blocked"),
+    [
+        ("curl https://api.example.com/repos", {"https": "http://proxy:8080"}, False),
+        ("curl http://api.example.com:8080?q=1", {"http": "http://proxy:8080"}, False),
+        ("curl https://api.example.com/repos", {}, True),
+        ("curl https://api.example.com/repos", {"https": "http://proxy:8080", "no": "example.com"}, True),
+        ("curl https://a.example.com https://b.internal", {"https": "http://proxy:8080", "no": "b.internal"}, True),
+        ("curl http://localhost/", {"http": "http://proxy:8080"}, True),
+        ("curl http://169.254.169.254/", {"http": "http://proxy:8080"}, True),
+        ("H=169.254.169.254; curl http://$H/", {"http": "http://proxy:8080"}, True),
+        ("P=x@169.254.169.254; curl http://api.example.com:$P/", {"http": "http://proxy:8080"}, True),
+        ("curl http://169.254.169.25{4,4}/", {"http": "http://proxy:8080"}, True),
+        ("curl http://169.254.169.25\\4/", {"http": "http://proxy:8080"}, True),
+    ],
+)
+def test_exec_guard_proxy_owned_dns(monkeypatch, command, proxies, blocked) -> None:
+    monkeypatch.setattr("nanobot.security.network.getproxies", lambda: proxies)
+    monkeypatch.setattr(
+        "nanobot.security.network.socket.getaddrinfo",
+        Mock(side_effect=socket.gaierror("local DNS unavailable")),
+    )
+    prepared = ExecTool(restrict_to_workspace=True)._prepare_command(command)
+    assert isinstance(prepared, str) is blocked, command
